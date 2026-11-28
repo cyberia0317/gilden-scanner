@@ -1,0 +1,443 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gilden-Scanner</title>
+<style>
+:root {
+  --bg: #f6f7f9; --panel: #ffffff; --text: #1d2330; --muted: #5d6677; --line: #d9dde4;
+  --accent: #1f3864; --accent-text: #ffffff; --warn-bg: #fff2cc; --warn-text: #7a5600;
+  --bad-bg: #ffc7ce; --bad-text: #9c0006; --ok-bg: #e2efda; --ok-text: #2f5f1f; --input: #ffffff;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #14171d; --panel: #1c2029; --text: #e6e9ef; --muted: #9aa3b5; --line: #323847;
+    --accent: #5b82c9; --accent-text: #0d1117; --warn-bg: #4a3c10; --warn-text: #ffe08a;
+    --bad-bg: #5a1d24; --bad-text: #ffb3bb; --ok-bg: #1f3a22; --ok-text: #b9e3b0; --input: #232835;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #14171d; --panel: #1c2029; --text: #e6e9ef; --muted: #9aa3b5; --line: #323847;
+  --accent: #5b82c9; --accent-text: #0d1117; --warn-bg: #4a3c10; --warn-text: #ffe08a;
+  --bad-bg: #5a1d24; --bad-text: #ffb3bb; --ok-bg: #1f3a22; --ok-text: #b9e3b0; --input: #232835;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, "Segoe UI", sans-serif; }
+main { max-width: 1400px; margin: 0 auto; padding: 20px 16px 48px; }
+h1 { font-size: 1.5rem; margin: 0 0 4px; }
+.sub { color: var(--muted); margin: 0 0 16px; }
+ol.steps { margin: 0 0 16px; padding-left: 20px; }
+ol.steps li { margin: 2px 0; }
+#drop {
+  border: 2px dashed var(--line); border-radius: 10px; background: var(--panel);
+  padding: 28px 16px; text-align: center; color: var(--muted); cursor: pointer;
+}
+#drop.over { border-color: var(--accent); color: var(--text); }
+#drop strong { color: var(--text); }
+.bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 14px 0; }
+button {
+  font: inherit; border: 1px solid var(--line); background: var(--panel); color: var(--text);
+  padding: 7px 14px; border-radius: 7px; cursor: pointer;
+}
+button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); font-weight: 600; }
+button:disabled { opacity: .5; cursor: default; }
+#status { color: var(--muted); }
+.wrap { overflow-x: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th { background: var(--accent); color: var(--accent-text); padding: 6px 5px; text-align: left; white-space: nowrap; position: sticky; top: 0; }
+td { border-top: 1px solid var(--line); padding: 4px 5px; vertical-align: top; }
+td input {
+  width: 100%; min-width: 3.2em; font: inherit; color: var(--text); background: var(--input);
+  border: 1px solid var(--line); border-radius: 4px; padding: 3px 4px;
+}
+td.name input { min-width: 15em; }
+td.dungeon input { min-width: 9em; }
+td.klasse input, td.typ input { min-width: 7em; }
+td input.flag { background: var(--warn-bg); color: var(--warn-text); }
+td.pic img { max-height: 70px; max-width: 110px; display: block; border-radius: 3px; }
+td.note { min-width: 14em; color: var(--muted); }
+tr.bad td.note { color: var(--bad-text); }
+tr.warn td.note { color: var(--warn-text); }
+tr.ok td.note { color: var(--ok-text); }
+.tag { display: inline-block; border-radius: 4px; padding: 0 6px; font-weight: 600; margin-bottom: 2px; }
+tr.ok .tag { background: var(--ok-bg); color: var(--ok-text); }
+tr.warn .tag { background: var(--warn-bg); color: var(--warn-text); }
+tr.bad .tag { background: var(--bad-bg); color: var(--bad-text); }
+details summary { cursor: pointer; font-size: 12px; }
+details pre { white-space: pre-wrap; font-size: 11px; max-width: 28em; margin: 4px 0 0; }
+.del { padding: 2px 8px; }
+.empty { padding: 20px; text-align: center; color: var(--muted); }
+footer { margin-top: 18px; color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Gilden-Scanner</h1>
+  <p class="sub">Liest Item-Tooltips aus Screenshots und macht daraus Zeilen für das Blatt <b>Verkauf</b>. Die Bilder bleiben auf deinem PC.</p>
+  <ol class="steps">
+    <li>Im Spiel mit der Maus über ein Item fahren, bis der Tooltip ganz zu sehen ist, dann <b>Druck</b> drücken.</li>
+    <li>Hier <b>Strg+V</b> drücken. Mehrere Items: einfach nacheinander. Gespeicherte Bilder kannst du auch hier hineinziehen.</li>
+    <li>Gelb markierte Felder prüfen und bei Bedarf korrigieren.</li>
+    <li><b>Alles kopieren</b>, in Google Sheets im Blatt Verkauf die Spalte <b>Dungeon</b> der ersten freien Zeile anklicken, <b>Strg+V</b>. Dann die Preise eintragen.</li>
+  </ol>
+
+  <div id="drop" tabindex="0">
+    <strong>Strg+V</strong> zum Einfügen eines Screenshots, Bilder hierher ziehen oder <u>Bilder auswählen</u>
+    <input id="file" type="file" accept="image/*" multiple hidden>
+  </div>
+
+  <div class="bar">
+    <button id="copy" class="primary" disabled>Alles kopieren</button>
+    <button id="clear" disabled>Liste leeren</button>
+    <span id="status"></span>
+  </div>
+
+  <div class="wrap"><table>
+    <thead><tr id="head"></tr></thead>
+    <tbody id="rows"><tr><td class="empty" colspan="22">Noch keine Items.</td></tr></tbody>
+  </table></div>
+
+  <footer>Itemliste: <span id="count"></span> Items aus Tempel, Kalzar, Waldini und Festung des Teufelsdoms (Fiesta-Wiki).
+    Ein Item fehlt? Name trotzdem eintragen; in der Tabelle dann Klasse, Itemtyp und Level selbst ausfüllen.</footer>
+  <datalist id="names"></datalist>
+</main>
+
+<script src="items.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js"></script>
+<script>
+"use strict";
+// Columns A to R of the Verkauf sheet, in its order. Preis extern (S) stays for the user.
+const STATS = ["HP", "Dmg", "MDmg", "Def", "MDef", "Aim", "Eva", "STR", "GES", "AUS", "INT", "KON"];
+const COLS = ["Dungeon", "Itemname", "Klasse", "Itemtyp", "Level", "Sockel", ...STATS];
+// The tooltip's frame: a thin pale yellow line; its inside is dark, its text bright.
+const FRAME = [255, 223, 132], FRAME_NEAR = 14, FRAME_MIN_W = 200, FRAME_MIN_H = 60, INSIDE_DARK = 80, TEXT_BRIGHT = 150;
+const NAME_MATCH = 0.85;
+// Stat names from level 120 on (the roll in brackets after the long name), and the short ones below.
+const LONG = [["magieverteidigung", "MDef"], ["magieschaden", "MDmg"], ["verteidigung", "Def"],
+              ["zielgenauigkeit", "Aim"], ["ausweichen", "Eva"], ["schaden", "Dmg"], ["maxhp", "HP"]];
+const SHORT = ["STR", "GES", "AUS", "INT", "KON"];
+
+const $ = id => document.getElementById(id);
+const key = s => s.toLowerCase().replace(/\s+/g, " ").trim();
+const ITEM_BY_NAME = new Map(ITEMS.map(i => [key(i.n), i]));
+let rows = [], nextId = 1, queue = Promise.resolve(), pending = 0, workerPromise = null;
+
+// ---------- small helpers ----------
+function lev(a, b) {
+  const m = a.length, n = b.length;
+  if (!m) return n; if (!n) return m;
+  let prev = Array.from({length: n + 1}, (_, j) => j), cur = new Array(n + 1);
+  for (let i = 1; i <= m; i++) {
+    cur[0] = i;
+    for (let j = 1; j <= n; j++)
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    [prev, cur] = [cur, prev];
+  }
+  return prev[n];
+}
+const ratio = (a, b) => 1 - lev(a, b) / Math.max(a.length, b.length, 1);
+
+function matchItem(name) {
+  const k = key(name);
+  if (ITEM_BY_NAME.has(k)) return {item: ITEM_BY_NAME.get(k), score: 1};
+  let best = null, score = 0;
+  for (const it of ITEMS) {
+    const s = ratio(k, key(it.n));
+    if (s > score) { score = s; best = it; }
+  }
+  return {item: score >= NAME_MATCH ? best : null, score};
+}
+
+// ---------- finding and reading the tooltip ----------
+function findTooltip(img) {
+  const {width: w, height: h, data} = img;
+  const frame = new Uint8Array(w * h), colCount = new Uint32Array(w);
+  for (let p = 0, i = 0; p < w * h; p++, i += 4) {
+    if (Math.abs(data[i] - FRAME[0]) <= FRAME_NEAR && Math.abs(data[i + 1] - FRAME[1]) <= FRAME_NEAR
+        && Math.abs(data[i + 2] - FRAME[2]) <= FRAME_NEAR) { frame[p] = 1; colCount[p % w]++; }
+  }
+  const cols = [];
+  for (let x = 0; x < w; x++) if (colCount[x] > FRAME_MIN_H) cols.push(x);
+  if (cols.length < 2) return null;
+  // Frame pixels left of each x, per row: how much of a row between two columns is frame.
+  const prefix = new Uint32Array((w + 1) * h);
+  for (let y = 0; y < h; y++) {
+    const b = y * (w + 1);
+    for (let x = 0; x < w; x++) prefix[b + x + 1] = prefix[b + x] + frame[y * w + x];
+  }
+  for (let a = 0; a < cols.length; a++) for (let c = a + 1; c < cols.length; c++) {
+    const x0 = cols[a], x1 = cols[c];
+    if (x1 - x0 < FRAME_MIN_W) continue;
+    const width = x1 - x0 + 1;
+    let top = -1, bottom = -1;
+    for (let y = 0; y < h; y++) {
+      const b = y * (w + 1);
+      if ((prefix[b + x1 + 1] - prefix[b + x0]) / width > 0.95) { if (top < 0) top = y; bottom = y; }
+    }
+    if (top < 0 || bottom - top < FRAME_MIN_H) continue;
+    const box = [x0 + 2, top + 2, x1 - 1, bottom - 1];
+    if (meanInside(img, box) < INSIDE_DARK) return box;
+  }
+  return null;
+}
+
+function meanInside(img, [x0, y0, x1, y1]) {
+  let s = 0, n = 0;
+  for (let y = y0; y < y1; y += 2) for (let x = x0; x < x1; x += 2) {
+    const i = (y * img.width + x) * 4;
+    s += img.data[i] + img.data[i + 1] + img.data[i + 2]; n += 3;
+  }
+  return n ? s / n : 255;
+}
+
+async function loadImage(blob) {
+  const url = URL.createObjectURL(blob);
+  try {
+    const im = new Image();
+    im.src = url;
+    await im.decode();
+    const c = document.createElement("canvas");
+    c.width = im.naturalWidth; c.height = im.naturalHeight;
+    c.getContext("2d").drawImage(im, 0, 0);
+    return c;
+  } finally { URL.revokeObjectURL(url); }
+}
+
+// The tooltip cut out (in colour, to show) and as black text on white, larger, for the text recognition.
+function prepare(canvas) {
+  const ctx = canvas.getContext("2d", {willReadFrequently: true});
+  const img = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  let box = findTooltip(img);
+  if (!box) {
+    if (canvas.width > 900) return null;  // a whole screen without a tooltip
+    box = [0, 0, canvas.width, canvas.height];  // a snip of just the tooltip
+  }
+  const [x0, y0, x1, y1] = box, w = x1 - x0, h = y1 - y0;
+  const cut = document.createElement("canvas");
+  cut.width = w; cut.height = h;
+  cut.getContext("2d").drawImage(canvas, x0, y0, w, h, 0, 0, w, h);
+  const src = cut.getContext("2d").getImageData(0, 0, w, h);
+  const bw = new ImageData(w, h);
+  for (let i = 0; i < src.data.length; i += 4) {
+    const ink = Math.max(src.data[i], src.data[i + 1], src.data[i + 2]) > TEXT_BRIGHT;
+    const v = ink ? 0 : 255;
+    bw.data[i] = bw.data[i + 1] = bw.data[i + 2] = v; bw.data[i + 3] = 255;
+  }
+  const small = document.createElement("canvas");
+  small.width = w; small.height = h;
+  small.getContext("2d").putImageData(bw, 0, 0);
+  const scale = w < 700 ? 4 : 2;
+  const big = document.createElement("canvas");
+  big.width = w * scale; big.height = h * scale;
+  const bctx = big.getContext("2d");
+  bctx.imageSmoothingEnabled = true; bctx.imageSmoothingQuality = "high";
+  bctx.fillStyle = "#fff"; bctx.fillRect(0, 0, big.width, big.height);
+  bctx.drawImage(small, 0, 0, big.width, big.height);
+  return {cut, big};
+}
+
+function worker() {
+  if (!workerPromise) workerPromise = (async () => {
+    const w = await Tesseract.createWorker("deu");
+    await w.setParameters({tessedit_pageseg_mode: "6"});
+    return w;
+  })();
+  return workerPromise;
+}
+
+// ---------- understanding the text ----------
+const letters = s => s.toLowerCase().replace(/[^a-zäöüß]/g, "");
+
+function statColumn(head) {
+  const short = head.trim().toUpperCase().replace(/5/g, "S").replace(/0/g, "O").match(/^(STR|GES|AUS|INT|KON)\b/);
+  if (short) return short[1];
+  const h = letters(head);
+  if (!h) return null;
+  for (const [word, col] of LONG) if (h === word) return col;
+  let best = null, score = 0;
+  for (const [word, col] of LONG) {
+    const s = ratio(h, word);
+    if (s > score) { score = s; best = col; }
+  }
+  return score >= 0.75 ? best : null;
+}
+
+function parse(text) {
+  const lines = text.split("\n").map(l => l.replace(/^[|!l] /, "").replace(/\s+/g, " ").trim()).filter(Boolean);
+  const out = {name: "", level: null, stats: {}, free: null, used: null};
+  // The name is the first line, unless the screenshot holds more than the tooltip: then the line most like an item.
+  let nameLine = 0, nameScore = -1;
+  lines.slice(0, 4).forEach((l, i) => {
+    const s = matchItem(l.replace(/\s*\+\d+$/, "")).score;
+    if (i === 0 || (s >= 0.6 && s > nameScore + 0.05)) { nameScore = s; nameLine = i; }
+  });
+  if (lines.length) out.name = lines[nameLine].replace(/\s*\+\d+$/, "");
+  for (const line of lines.slice(nameLine + 1)) {
+    let m;
+    if (/item\s*[li1]evel/i.test(line)) continue;
+    if (out.level === null && (m = line.match(/level\s*:?\s*(\d+)/i))) { out.level = +m[1]; continue; }
+    if ((m = line.match(/freie\s*pl\S*\s*:?\s*(\d+)/i))) { out.free = +m[1]; continue; }
+    if ((m = line.match(/belegte\s*pl\S*\s*:?\s*(\d+)/i))) { out.used = +m[1]; continue; }
+    const roll = line.match(/\(\s*\+?\s*(\d+)\s*\)/);  // a roll is the number in round brackets
+    if (!roll) continue;
+    const col = statColumn(line.split(/[:(]/)[0]);
+    if (col) out.stats[col] = +roll[1];
+  }
+  return out;
+}
+
+function toRow(parsed) {
+  const notes = [], flags = new Set();
+  const f = Object.fromEntries(COLS.map(c => [c, ""]));
+  const {item, score} = matchItem(parsed.name);
+  if (item) {
+    Object.assign(f, {Dungeon: item.d, Itemname: item.n, Klasse: item.k, Itemtyp: item.t, Level: String(item.l)});
+    if (score < 1) notes.push(`Name gelesen als „${parsed.name}“`);
+    if (parsed.level !== null && parsed.level !== item.l) { notes.push(`Level gelesen: ${parsed.level}`); flags.add("Level"); }
+  } else {
+    f.Itemname = parsed.name; f.Level = parsed.level === null ? "" : String(parsed.level);
+    notes.push("Item nicht in der Itemliste"); ["Itemname", "Dungeon", "Klasse", "Itemtyp"].forEach(c => flags.add(c));
+  }
+  const sockets = (parsed.free || 0) + (parsed.used || 0);
+  if (sockets) f.Sockel = String(sockets);
+  for (let [col, v] of Object.entries(parsed.stats)) {
+    const max = item && item.max[col];
+    if (max && v > max) {
+      if (Math.floor(v / 10) <= max) { notes.push(`${col} ${v} als ${Math.floor(v / 10)} gelesen`); v = Math.floor(v / 10); }
+      else { notes.push(`${col} ${v} über dem Maximum ${max}`); flags.add(col); }
+    } else if (item && !max) { notes.push(`${col} rollt laut Wiki nicht bei diesem Item`); flags.add(col); }
+    f[col] = String(v);
+  }
+  if (!Object.keys(parsed.stats).length) notes.push("keine Werte in Klammern gefunden");
+  return {f, notes, flags};
+}
+
+// ---------- the list ----------
+function signature(r) { return COLS.map(c => r.f[c]).join("\t"); }
+
+function render() {
+  $("head").innerHTML = ["Bild", ...COLS, "Hinweis", ""].map(c => `<th>${c}</th>`).join("");
+  const body = $("rows");
+  if (!rows.length) {
+    body.innerHTML = `<tr><td class="empty" colspan="${COLS.length + 3}">Noch keine Items.</td></tr>`;
+  } else {
+    const seen = new Map();
+    rows.forEach(r => { if (r.state === "done") seen.set(signature(r), (seen.get(signature(r)) || 0) + 1); });
+    body.innerHTML = "";
+    for (const r of rows) {
+      const tr = document.createElement("tr");
+      const dup = r.state === "done" && seen.get(signature(r)) > 1;
+      const level = r.state === "error" ? "bad" : r.state !== "done" ? "" : (r.flags.size || dup || !r.f.Dungeon) ? "warn" : "ok";
+      tr.className = level;
+      const pic = r.picture ? `<a href="${r.picture}" target="_blank"><img src="${r.picture}" alt=""></a>` : "";
+      tr.innerHTML = `<td class="pic">${pic}</td>`;
+      for (const c of COLS) {
+        const td = document.createElement("td");
+        td.className = {Dungeon: "dungeon", Itemname: "name", Klasse: "klasse", Itemtyp: "typ"}[c] || "";
+        if (r.state === "done") {
+          const inp = document.createElement("input");
+          inp.value = r.f[c];
+          if (c === "Itemname") inp.setAttribute("list", "names");
+          if (r.flags.has(c)) inp.className = "flag";
+          inp.addEventListener("change", () => edit(r, c, inp.value));
+          td.appendChild(inp);
+        }
+        tr.appendChild(td);
+      }
+      const note = document.createElement("td");
+      note.className = "note";
+      const tag = {ok: "OK", warn: "prüfen", bad: "Fehler"}[level] || "liest …";
+      const notes = [...(r.notes || [])];
+      if (dup) notes.push("doppelt in dieser Liste");
+      note.innerHTML = `<span class="tag">${tag}</span> ${notes.map(esc).join("; ")}`
+        + (r.text ? `<details><summary>gelesener Text</summary><pre>${esc(r.text)}</pre></details>` : "");
+      tr.appendChild(note);
+      const del = document.createElement("td");
+      const b = document.createElement("button");
+      b.className = "del"; b.textContent = "✕"; b.title = "Zeile entfernen";
+      b.onclick = () => { rows = rows.filter(x => x !== r); render(); };
+      del.appendChild(b); tr.appendChild(del);
+      body.appendChild(tr);
+    }
+  }
+  const done = rows.filter(r => r.state === "done").length;
+  $("copy").disabled = !done;
+  $("clear").disabled = !rows.length;
+  $("status").textContent = pending ? `Lese Tooltips … noch ${pending}` : done ? `${done} Item(s) bereit` : "";
+}
+
+function edit(r, col, value) {
+  r.f[col] = value.trim();
+  r.flags.delete(col);
+  if (col === "Itemname") {
+    const it = ITEM_BY_NAME.get(key(value));
+    if (it) {
+      Object.assign(r.f, {Itemname: it.n, Dungeon: it.d, Klasse: it.k, Itemtyp: it.t, Level: String(it.l)});
+      ["Dungeon", "Klasse", "Itemtyp", "Level"].forEach(c => r.flags.delete(c));
+      r.notes = r.notes.filter(n => n !== "Item nicht in der Itemliste");
+    }
+  }
+  render();
+}
+
+const esc = s => String(s).replace(/[&<>"]/g, ch => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[ch]));
+
+function add(blob) {
+  const r = {id: nextId++, state: "wait", f: {}, flags: new Set(), notes: []};
+  rows.push(r); pending++; render();
+  queue = queue.then(async () => {
+    try {
+      const canvas = await loadImage(blob);
+      const prep = prepare(canvas);
+      if (!prep) { r.state = "error"; r.notes = ["kein Tooltip im Bild gefunden"]; return; }
+      r.picture = prep.cut.toDataURL("image/png");
+      render();
+      const w = await worker();
+      const {data} = await w.recognize(prep.big);
+      r.text = data.text;
+      Object.assign(r, toRow(parse(data.text)), {state: "done"});
+    } catch (e) {
+      r.state = "error"; r.notes = ["konnte nicht gelesen werden: " + e.message];
+    } finally { pending--; render(); }
+  });
+}
+
+// ---------- input and output ----------
+function addFiles(files) {
+  [...files].filter(f => f.type.startsWith("image/")).forEach(add);
+}
+document.addEventListener("paste", e => {
+  const files = [...(e.clipboardData?.items || [])].filter(i => i.kind === "file").map(i => i.getAsFile()).filter(Boolean);
+  if (files.length) { e.preventDefault(); addFiles(files); }
+});
+const drop = $("drop");
+drop.addEventListener("click", () => $("file").click());
+drop.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") $("file").click(); });
+$("file").addEventListener("change", e => { addFiles(e.target.files); e.target.value = ""; });
+["dragenter", "dragover"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.add("over"); }));
+["dragleave", "drop"].forEach(t => drop.addEventListener(t, e => { e.preventDefault(); drop.classList.remove("over"); }));
+drop.addEventListener("drop", e => addFiles(e.dataTransfer.files));
+document.addEventListener("dragover", e => e.preventDefault());
+document.addEventListener("drop", e => { e.preventDefault(); if (!drop.contains(e.target)) addFiles(e.dataTransfer.files); });
+
+$("copy").addEventListener("click", async () => {
+  const lines = rows.filter(r => r.state === "done").map(r => COLS.map(c => (r.f[c] || "").replace(/[\t\n]/g, " ")).join("\t"));
+  const text = lines.join("\n");
+  try { await navigator.clipboard.writeText(text); }
+  catch {
+    const ta = document.createElement("textarea");
+    ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove();
+  }
+  $("status").textContent = `${lines.length} Zeile(n) kopiert. Jetzt in Google Sheets, Blatt Verkauf: Spalte Dungeon der ersten freien Zeile anklicken, Strg+V.`;
+});
+$("clear").addEventListener("click", () => {
+  if (confirm("Alle Zeilen aus der Liste entfernen?")) { rows = []; render(); }
+});
+
+$("count").textContent = ITEMS.length;
+$("names").innerHTML = ITEMS.map(i => `<option value="${esc(i.n)}">`).join("");
+render();
+</script>
+</body>
+</html>
