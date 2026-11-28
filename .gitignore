@@ -1,0 +1,7 @@
+Gilden-Scan/
+__pycache__/
+build/
+dist/
+*.spec
+tesseract/
+.claude/
