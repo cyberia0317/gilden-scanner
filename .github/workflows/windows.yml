@@ -1,0 +1,50 @@
+# Baut Gilden-Scanner.exe (Python, numpy, Pillow und Tesseract mit deutschen Sprachdaten in einer Datei).
+# Ein Tag v* (z. B. v1) legt sie als Release an; "Run workflow" baut sie nur als Download unter Actions.
+name: Windows-Programm
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Tesseract holen
+        shell: pwsh
+        run: |
+          choco install tesseract -y --no-progress
+          $src = Get-ChildItem "C:\Program Files*\Tesseract-OCR" | Select-Object -First 1
+          if (-not $src) { throw "Tesseract-OCR nicht installiert" }
+          New-Item -ItemType Directory tesseract | Out-Null
+          Copy-Item "$($src.FullName)\*.dll", "$($src.FullName)\tesseract.exe" tesseract
+          New-Item -ItemType Directory tesseract\tessdata | Out-Null
+          Invoke-WebRequest https://github.com/tesseract-ocr/tessdata/raw/main/deu.traineddata -OutFile tesseract\tessdata\deu.traineddata
+          tesseract\tesseract.exe --version
+          tesseract\tesseract.exe --tessdata-dir tesseract\tessdata --list-langs
+
+      - name: Python-Pakete
+        run: pip install numpy pillow pyinstaller
+
+      - name: Bauen
+        run: pyinstaller --onefile --name Gilden-Scanner --add-data "items.js;." --add-data "ui;ui" --add-data "tesseract;tesseract" scanner.py
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Gilden-Scanner
+          path: dist/Gilden-Scanner.exe
+
+      - if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/Gilden-Scanner.exe
