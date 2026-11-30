@@ -50,7 +50,7 @@ LONG = [("magieverteidigung", "MDef"), ("magieschaden", "MDmg"), ("verteidigung"
 
 # Der Tooltip: dünner hellgelber Rahmen, innen dunkel, Schrift hell (wie bot/fiesta_bot/scan.py).
 FRAME_COLOUR, FRAME_NEAR = (255, 223, 132), 14
-FRAME_MIN = (200, 60)
+FRAME_MIN = (150, 60)  # Karten-Tooltips sind nur gut 200 breit
 INSIDE_DARK = 80
 TEXT_BRIGHT = 150
 
