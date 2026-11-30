@@ -1,5 +1,6 @@
 """Gilden-Scanner: fährt im Fiesta-Inventar über jedes Item, liest den Tooltip und gibt Zeilen
-für das Blatt Verkauf der Gildentabelle aus (Spalten A bis R, mit Tabs getrennt).
+für das Blatt Verkauf der Gildentabelle aus (Spalten A bis S, mit Tabs getrennt). Spalte S (Liegt
+bei) ist der Charakter, dessen Name oben links im Spielerfenster steht.
 
 Start ohne Argumente: das Inventar wird abgefahren. Mit Bilddateien als Argumenten (oder Bilder
 auf die .exe gezogen): nur diese Screenshots werden gelesen, ohne Maus.
@@ -29,9 +30,19 @@ FROZEN = getattr(sys, "frozen", False)
 HERE = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))  # items.js, ui/, tesseract/
 OUT = (Path(sys.executable).parent if FROZEN else Path.cwd()) / "Gilden-Scan"
 
-# Spalten A bis R von Verkauf, in dieser Reihenfolge. Ab S (Preis extern) trägt man selbst ein.
+# Spalten A bis S von Verkauf, in dieser Reihenfolge. Ab T (Preis extern) trägt man selbst ein.
 STATS = ["HP", "Dmg", "MDmg", "Def", "MDef", "Aim", "Eva", "STR", "GES", "AUS", "INT", "KON"]
-COLS = ["Dungeon", "Itemname", "Klasse", "Itemtyp", "Level", "Sockel", *STATS]
+SHORT = ["STR", "GES", "AUS", "INT", "KON"]
+COLS = ["Dungeon", "Itemname", "Klasse", "Itemtyp", "Level", "Sockel", *STATS, "Liegt bei"]
+MAX_SOCKETS = 3  # „2 frei, 2 belegt“ gibt es, das Item hat trotzdem 3 (so ist der Server)
+# Die Verkaufscharaktere der Gilde (Blatt Verkaufschar-Check). Ein ähnlich gelesener Name wird zu
+# einem von diesen; ein anderer Name bleibt, wie er gelesen wurde.
+CHARS = ["ReinInMeinTeil", "VerkaufsKek", "OfflineVK"]
+CHAR_MATCH = 0.7
+# Der eigene Name: weiß, mittig im Balken des Spielerfensters oben links (in Pixeln der Spielfläche).
+NAME_X = (112, 392)
+NAME_Y = 80  # so weit von oben wird gesucht (bei einem Screenshot mit Fenstertitel liegt er tiefer)
+NAME_BRIGHT, NAME_GREY = 170, 40
 NAME_MATCH = 0.85  # so ähnlich muss der gelesene Name einem aus der Itemliste sein
 # Langer Name (ab Level 120, Roll in Klammern dahinter) und kurzer (darunter).
 LONG = [("magieverteidigung", "MDef"), ("magieschaden", "MDmg"), ("verteidigung", "Def"),
@@ -123,10 +134,18 @@ def letters(s):
     return re.sub(r"[^a-zäöüß]", "", s.lower())
 
 
+# Was Tesseract in den kurzen Namen gern verwechselt: 6ES, GE5, GE$, C0N, 1NT, …
+SHORT_FIX = str.maketrans({"5": "S", "$": "S", "0": "O", "6": "G", "1": "I", "|": "I", "!": "I", "8": "B"})
+
+
 def stat_column(head):
-    short = re.match(r"(STR|GES|AUS|INT|KON)\b", head.strip().upper().replace("5", "S").replace("0", "O"))
-    if short:
-        return short[1]
+    words = head.split()
+    word = words[0] if len(words) == 1 else ""
+    if 2 <= len(word) <= 4:  # die kurzen Namen (unter Level 120): STR (+63)
+        w = word.upper().translate(SHORT_FIX)
+        scored = sorted(((ratio(w, s), s) for s in SHORT), reverse=True)
+        if scored[0][0] >= 0.66 and scored[0][0] > scored[1][0]:
+            return scored[0][1]
     h = letters(head)
     if not h:
         return None
@@ -139,6 +158,9 @@ def stat_column(head):
         if s > score:
             best, score = col, s
     return best if score >= 0.75 else None
+
+
+DIGIT_FIX = str.maketrans({"O": "0", "o": "0", "l": "1", "I": "1", "|": "1"})
 
 
 def parse(text):
@@ -168,12 +190,12 @@ def parse(text):
         if m:
             out["used"] = int(m[1])
             continue
-        roll = re.search(r"\(\s*\+?\s*(\d+)\s*\)", line)
+        roll = re.search(r"\(\s*\+?\s*([\dOolI|]*\d[\dOolI|]*)\s*\)", line)
         if not roll:
             continue
         col = stat_column(re.split(r"[:(]", line)[0])
         if col:
-            out["stats"][col] = int(roll[1])
+            out["stats"][col] = int(roll[1].translate(DIGIT_FIX))
     return out
 
 
@@ -183,14 +205,14 @@ def to_row(parsed):
     row = dict.fromkeys(COLS, "")
     item, score, second, score2 = match_item(parsed["name"], runner_up=True)
     if item:
-        row.update(Dungeon=item["d"], Itemname=item["n"], Klasse=item["k"], Itemtyp=item["t"], Level=str(item["l"]))
+        row.update(Dungeon=item["d"], Itemname=item["n"], Klasse=item["k"], Itemtyp=item["t"], Level=str(item["l"] or ""))
         if score < 1 and score - score2 < 0.05:  # Tippfehler im Namen sind egal, solange kein anderes Item fast so passt
             notes.append(f"Name unsicher: gelesen „{parsed['name']}“, könnte auch {second['n']} sein")
-        if parsed["level"] is not None and parsed["level"] != item["l"]:
+        if parsed["level"] is not None and item["l"] and parsed["level"] != item["l"]:
             notes.append(f"Level gelesen: {parsed['level']}")
     else:
         row.update(Itemname=parsed["name"], Level="" if parsed["level"] is None else str(parsed["level"]))
-    sockets = (parsed["free"] or 0) + (parsed["used"] or 0)
+    sockets = min((parsed["free"] or 0) + (parsed["used"] or 0), MAX_SOCKETS)
     if sockets:
         row["Sockel"] = str(sockets)
     for col, v in parsed["stats"].items():
@@ -204,7 +226,7 @@ def to_row(parsed):
         elif item and not top:
             notes.append(f"{col} rollt laut Wiki nicht bei diesem Item")
         row[col] = str(v)
-    if item and not parsed["stats"]:
+    if item and item["max"] and not parsed["stats"]:
         notes.append("keine Werte in Klammern gefunden")
     return row, notes, item
 
@@ -291,18 +313,51 @@ def tesseract_cmd():
 
 def read_text(tip):
     """Der Text eines Tooltips: schwarz auf weiß, viermal so groß, Tesseract deutsch, Block-Modus."""
+    return ocr(ink(tip), "6")
+
+
+def ocr(mask, psm):
+    """Text der Pixel in mask (True = Schrift); psm 6 ein Block, 7 eine Zeile."""
     exe, env = tesseract_cmd()
-    picture = Image.fromarray(np.where(ink(tip), 0, 255).astype(np.uint8))
+    picture = Image.fromarray(np.where(mask, 0, 255).astype(np.uint8))
     picture = picture.resize((picture.width * 4, picture.height * 4), Image.LANCZOS)
     with tempfile.TemporaryDirectory() as d:
-        path = Path(d) / "tooltip.png"
+        path = Path(d) / "text.png"
         picture.save(path)
-        run = subprocess.run([exe, str(path), "-", "--psm", "6", "-l", "deu"], capture_output=True,
+        run = subprocess.run([exe, str(path), "-", "--psm", psm, "-l", "deu"], capture_output=True,
                              env={**os.environ, **env, "OMP_THREAD_LIMIT": "1"},
                              creationflags=0x08000000 if WINDOWS else 0)  # kein schwarzes Fenster je Bild
     if run.returncode:
-        raise Stop(f"Tesseract konnte einen Tooltip nicht lesen: {run.stderr.decode(errors='replace').strip()}")
+        raise Stop(f"Tesseract konnte nicht lesen: {run.stderr.decode(errors='replace').strip()}")
     return run.stdout.decode("utf-8", errors="replace")
+
+
+def char_name(img):
+    """(Name des Charakters, Hinweis oder ""). Er steht weiß im Spielerfenster oben links; gesucht
+    wird die erste Zeile mit einzelnen weißen Pixeln (ganz helle Zeilen sind Ränder oder der
+    Fenstertitel eines Screenshots)."""
+    area = img[:NAME_Y, NAME_X[0]:NAME_X[1]]
+    white = (area.min(axis=2) > NAME_BRIGHT) & (area.max(axis=2) - area.min(axis=2) < NAME_GREY)
+    count = white.sum(axis=1)
+    text_rows = (count > 0) & (count < 0.6 * white.shape[1])
+    run = []
+    for y, on in enumerate(text_rows):
+        if on:
+            run.append(y)
+        elif len(run) >= 5:
+            break
+        else:
+            run = []
+    if len(run) < 5:
+        return "", "Charaktername oben links nicht gefunden"
+    y0, y1 = max(run[0] - 3, 0), run[-1] + 4
+    read = re.sub(r"[^0-9A-Za-zÄÖÜäöüß]", "", ocr(white[y0:y1], "7"))
+    if not read:
+        return "", "Charaktername nicht lesbar"
+    score, best = max((ratio(read.lower(), c.lower()), c) for c in CHARS)
+    if score >= CHAR_MATCH:
+        return best, ""
+    return read, f"Charakter „{read}“ steht nicht in Verkaufschar-Check"
 
 
 # ---------- das Spiel: Windows ----------
@@ -550,10 +605,13 @@ def click_tab(game, inv, n):
 
 
 def walk(game, ui, pool, only=None):
-    """Fährt die Taschen ab (only: nur diese Nummern). ([(Ort, Tooltip-Bild, Future mit dem Text)],
+    """Fährt die Taschen ab (only: nur diese Nummern). ([(Ort, Tooltip-Bild, Future mit dem Text,
+    (Charakter, Hinweis))],
     [Orte ohne Tooltip])."""
     inv = open_inventar(game, ui)
     inv = look(game, inv)
+    char = char_name(inv.img)
+    print(f"  Charakter: {char[0] or '?'}")
     start = inv.open_tab()
     bags = [n for n in inv.tabs() if not only or n in only]
     if not bags:
@@ -578,7 +636,7 @@ def walk(game, ui, pool, only=None):
                 continue
             tip = cut(img, box).copy()
             last = (box, ink(tip))
-            tips.append((where, tip, pool.submit(read_text, tip)))
+            tips.append((where, tip, pool.submit(read_text, tip), char))
     if start and inv.open_tab() != start:
         inv = click_tab(game, inv, start)
     game.move(*inv.away())
@@ -602,8 +660,10 @@ def from_files(paths, pool, ui):
     tips, unread = [], []
     for p in paths:
         img = load_png(p)
+        char = ("", "")
         if img.shape[1] > 900:
             check_inventar(p.name, img, ui)
+            char = char_name(img)
         box = tooltip_box(img)
         if box is None and img.shape[1] <= 900:
             box = (0, 0, img.shape[1], img.shape[0])  # schon auf den Tooltip zugeschnitten
@@ -611,7 +671,7 @@ def from_files(paths, pool, ui):
             unread.append(p.name)
             continue
         tip = cut(img, box).copy()
-        tips.append((p.name, tip, pool.submit(read_text, tip)))
+        tips.append((p.name, tip, pool.submit(read_text, tip), char))
     return tips, unread
 
 
@@ -658,12 +718,15 @@ def report(tips, unread):
                 old.unlink()
     OUT.mkdir(parents=True, exist_ok=True)
     rows, skipped, log = [], [], [f"kein Tooltip: {where}" for where in unread]
-    for i, (where, tip, text) in enumerate(tips, 1):
+    for i, (where, tip, text, (char, char_note)) in enumerate(tips, 1):
         picture = OUT / f"{i:02d}.png"
         Image.fromarray(tip.clip(0, 255).astype(np.uint8)).save(picture)
         text = text.result()
         parsed = parse(text)
         row, notes, item = to_row(parsed)
+        row["Liegt bei"] = char
+        if char_note:
+            notes.append(char_note)
         log.append(f"{i:02d} {where}: " + " / ".join(l.strip() for l in text.splitlines() if l.strip()))
         if not item:
             skipped.append(parsed["name"] or "?")
@@ -681,7 +744,7 @@ def show(rows, skipped, unread):
     for i, where, row, notes in rows:
         stats = ", ".join(f"{c} {row[c]}" for c in STATS if row[c])
         sockets = f", {row['Sockel']} Sockel" if row["Sockel"] else ""
-        print(f"{i:3d}  {row['Itemname']}  ({stats or 'keine Werte'}{sockets})")
+        print(f"{i:3d}  {row['Itemname']}  ({stats or 'keine Werte'}{sockets})  bei {row['Liegt bei'] or '?'}")
         for note in notes:
             print(f"       ! {note}  [{where}]")
     if skipped:

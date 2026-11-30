@@ -38,11 +38,14 @@ Einzelne Screenshots lesen geht auch: Bilddateien auf Gilden-Scanner.exe ziehen.
 
 ## Was übernommen wird
 
-Spalten A bis R von Verkauf: Dungeon, Itemname, Klasse, Itemtyp, Level, Sockel, HP, Dmg, MDmg,
-Def, MDef, Aim, Eva, STR, GES, AUS, INT, KON.
+Spalten A bis S von Verkauf: Dungeon, Itemname, Klasse, Itemtyp, Level, Sockel, HP, Dmg, MDmg,
+Def, MDef, Aim, Eva, STR, GES, AUS, INT, KON, Liegt bei.
 
 - Nur Werte **in Klammern** sind Rolls (`Verteidigung: 2806 (+339)` → Def 339, `STR (+63)` → STR 63).
-- Sockel = Freie Plätze + Belegte Plätze.
+- Sockel = Freie Plätze + Belegte Plätze, höchstens 3 („2 frei, 2 belegt“ ist ein 3-Sockel-Item).
+- Liegt bei = der Name oben links im Spielerfenster. Die Verkaufscharaktere stehen in `CHARS` in
+  `scanner.py` (wie im Blatt Verkaufschar-Check); ein ähnlich gelesener Name wird zu einem davon.
+- Karten haben keine Werte und kein Level, nur Name, Dungeon und Itemtyp „Karte“.
 - Dungeon, Klasse, Itemtyp und Level kommen aus der Itemliste (`items.js`), nicht aus dem Bild.
 
 ## Für die Pflege
@@ -55,4 +58,3 @@ Def, MDef, Aim, Eva, STR, GES, AUS, INT, KON.
 - `ui/title-inventar.png` = die gelben Buchstaben „Inventar“; daran findet das Programm das Fenster,
   bei jeder Oberfläche. Taschen-Knöpfe nach Farbe: orange offen, blau vorhanden, grau gesperrt.
   `ui/bag-empty.png` = leere Plätze der Halloween-Oberfläche.
-- `index.html` = die ältere Variante im Browser: Screenshots einzeln mit Strg+V einfügen.
